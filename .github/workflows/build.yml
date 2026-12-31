@@ -29,8 +29,8 @@ jobs:
       - name: Point mod.json at GD ${{ matrix.gd }}
         shell: bash
         run: |
-          sed -i -e 's/"geode": "[^"]*"/"geode": "${{ matrix.geode }}"/' \
-                 -e 's/"gd": {[^}]*}/"gd": { "win": "${{ matrix.gd }}" }/' mod.json
+          jq '.geode = "${{ matrix.geode }}" | .gd.win = "${{ matrix.gd }}"' mod.json > mod.tmp
+          mv mod.tmp mod.json
           cat mod.json
       - uses: geode-sdk/build-geode-mod@main
         id: build
