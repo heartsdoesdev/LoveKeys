@@ -42,7 +42,7 @@ bool physicallyDown(Held const& held) {
 void down(int code, double stamp, uint64_t native, uint64_t scan) {
     if (s_held.contains(code)) return;
     s_held[code] = {stamp, native, scan};
-    if (store::config().enabled) engine().press(store::config(), code);
+    engine().press(store::config(), code); // the menu preview needs this even when the overlay is off
 }
 
 void up(int code, double stamp) {
