@@ -41,7 +41,8 @@ Open it from General or Position. The canvas is your game screen with a stand-in
 |---|---|
 | Move a group, or one key | Drag. The **Groups / Single** button switches; Alt flips it for one click |
 | Select several | Ctrl-click, or drag a box from empty space; Ctrl+A for all |
-| Line things up | Snap (edges, screen centre, neighbours, equal spacing), Grid, the Align and Space buttons |
+| Line things up | Snap (edges, screen centre, neighbours, equal spacing), Grid (snap to it), the Align and Space buttons |
+| See the grid without snapping | **Show** in the Inspect panel |
 | Drag without snapping | Hold Shift |
 | Exact values | Type X, Y or a gap in the Inspect panel; arrows nudge by 1, Shift+arrows by 10 |
 | Group and ungroup | Ctrl+G, Ctrl+Shift+G |

@@ -73,7 +73,7 @@ bool Editor::setup() {
     m_model->gridSnap = mod->getSavedValue<bool>("editor-grid-snap", false);
     m_model->grid = std::clamp(mod->getSavedValue<int>("editor-grid", 10), 2, 40);
     m_model->setGroupMode(mod->getSavedValue<bool>("editor-group-mode", true));
-    m_showGrid = m_model->gridSnap;
+    m_showGrid = mod->getSavedValue<bool>("editor-grid-show", m_model->gridSnap);
 
     m_view.screen = m_screen;
     m_view.frame = {8, kCanvasY, win.width - kSide - 20, kCanvasH};
@@ -214,6 +214,7 @@ void Editor::buildBars() {
     left("Grid", 26, m_model->gridSnap, [this] {
         m_model->gridSnap = m_showGrid = !m_model->gridSnap;
         Mod::get()->setSavedValue("editor-grid-snap", m_model->gridSnap);
+        Mod::get()->setSavedValue("editor-grid-show", m_showGrid);
         this->refresh();
     });
     left(m_model->groupMode() ? "Groups" : "Single", 36, false, [this] {
@@ -350,18 +351,21 @@ void Editor::buildInspectPage() {
     press("Reset these", 102, 95, 62, [this] { m_model->resetSelected(); });
     press("Reset whole layout", kSide / 2, 74, 128, [this] { m_model->resetAll(); });
 
-    text("Grid size", 27, 52);
-    press("-", 66, 52, 16, [this] {
-        m_model->grid = std::max(2.f, m_model->grid - 1);
-        Mod::get()->setSavedValue("editor-grid", static_cast<int>(m_model->grid));
-        m_showGrid = true;
+    text("Grid", 13, 52);
+    this->add(m_inspector, menu, "Show", 41, 52, 32, m_showGrid, [this] {
+        m_showGrid = !m_showGrid;
+        Mod::get()->setSavedValue("editor-grid-show", m_showGrid);
+        this->refresh();
     });
-    text(number(m_model->grid), 92, 52);
-    press("+", 118, 52, 16, [this] {
-        m_model->grid = std::min(40.f, m_model->grid + 1);
+    auto resize = [this](float by) {
+        m_model->grid = std::clamp(m_model->grid + by, 2.f, 40.f);
         Mod::get()->setSavedValue("editor-grid", static_cast<int>(m_model->grid));
-        m_showGrid = true;
-    });
+        m_showGrid = true; // so the change can be seen
+        Mod::get()->setSavedValue("editor-grid-show", true);
+    };
+    press("-", 74, 52, 16, [resize] { resize(-1); });
+    text(number(m_model->grid), 96, 52);
+    press("+", 119, 52, 16, [resize] { resize(1); });
 
     text("Arrows nudge, Shift x10", kSide / 2, 31, 4.3f);
     text("Ctrl+Z undo, Ctrl+Y redo", kSide / 2, 21, 4.3f);
