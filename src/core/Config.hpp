@@ -29,6 +29,25 @@ struct KeyBinding {
     bool operator==(KeyBinding const&) const = default;
 };
 
+// Where one element (a key or a counter) sits in a custom layout. The anchor is a
+// fraction of the screen and the offset is in multiples of the key size, so a
+// layout holds its shape on any resolution. Elements of one group share an anchor.
+struct Placement {
+    int id = 0; // key code, or one of the kStat ids
+    float ax = .5f, ay = .5f;
+    float dx = 0.f, dy = 0.f;
+    int group = 0; // 0 = on its own
+    bool operator==(Placement const&) const = default;
+};
+
+// Element ids of the counter panels; key elements use their key code.
+constexpr int kStatTotal = 0x20001;
+constexpr int kStatMax = 0x20002;
+constexpr int kStatClicks = 0x20003;
+
+enum class KeyCounter : int { Off = 0, Cps = 1, Total = 2, Count };
+enum class CounterReset : int { Attempt = 0, Level = 1, Manual = 2, Count };
+
 enum class Arrangement : int { Row = 0, TwoRows = 1, Keyboard = 2, Column = 3, Count };
 enum class RainDirection : int { Rise = 0, Fall = 1, Count };
 enum class TrailStyle : int { Solid = 0, Fade = 1, Neon = 2, Count };
@@ -45,6 +64,15 @@ struct Config {
     float posX = 0.16f;
     float posY = 0.24f;
     Arrangement arrangement = Arrangement::Row;
+    bool customLayout = false; // true once anything is moved in the layout editor
+    std::vector<Placement> placements;
+
+    // Counters
+    KeyCounter keyCounter = KeyCounter::Cps; // number shown on each key
+    bool totalCps = true;
+    bool maxCps = true;
+    bool clicks = true;
+    CounterReset counterReset = CounterReset::Attempt;
 
     // Appearance
     Color keyColor{58, 24, 48};       // idle face
@@ -101,6 +129,7 @@ inline E clampEnum(int v, E fallback) {
 }
 
 constexpr size_t kMaxKeys = 24;
+constexpr size_t kMaxPlacements = 64;
 constexpr size_t kMaxLabel = 8;
 
 inline std::vector<KeyBinding> defaultKeys() {
@@ -131,6 +160,20 @@ inline void sanitize(Config& c) {
     c.intensity = clampf(c.intensity, 0.f, 2.f, d.intensity);
     c.particleCount = std::clamp(c.particleCount, 0, 20);
     c.particleSize = clampf(c.particleSize, 1.f, 10.f, d.particleSize);
+
+    std::vector<Placement> placed;
+    for (auto p : c.placements) {
+        if (p.id <= 0) continue;
+        if (std::any_of(placed.begin(), placed.end(), [&](auto const& o) { return o.id == p.id; })) continue;
+        p.ax = clampf(p.ax, 0.f, 1.f, .5f);
+        p.ay = clampf(p.ay, 0.f, 1.f, .5f);
+        p.dx = clampf(p.dx, -100.f, 100.f, 0.f);
+        p.dy = clampf(p.dy, -100.f, 100.f, 0.f);
+        p.group = p.group < 0 || p.group > 999 ? 0 : p.group;
+        placed.push_back(p);
+        if (placed.size() == kMaxPlacements) break;
+    }
+    c.placements = std::move(placed);
 
     // Drop unusable and duplicate keys.
     std::vector<KeyBinding> clean;

@@ -1,11 +1,14 @@
 // LoveKeys: entry points into the menu, and keeping the overlay alive.
 
 #include "Fonts.hpp"
+#include "Input.hpp"
+#include "Store.hpp"
 #include "ui/Menu.hpp"
 #include "ui/Overlay.hpp"
 
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
 
 using namespace geode::prelude;
 
@@ -49,6 +52,14 @@ struct LoveKeysMenuLayer : Modify<LoveKeysMenuLayer, MenuLayer> {
         lk::overlay::ensure();
         addEntryButton(this, "bottom-menu", 40.f);
         return true;
+    }
+};
+
+// Counters start over with each attempt, unless set otherwise.
+struct LoveKeysPlayLayer : Modify<LoveKeysPlayLayer, PlayLayer> {
+    void resetLevel() {
+        PlayLayer::resetLevel();
+        if (lk::store::config().counterReset == lk::CounterReset::Attempt) lk::input::engine().stats.reset();
     }
 };
 

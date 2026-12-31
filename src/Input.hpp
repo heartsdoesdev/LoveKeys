@@ -11,6 +11,9 @@ namespace lk::input {
 Engine& engine();
 
 // Hands the next key press to `callback` (0 if Escape cancelled it).
+constexpr int kMouseMiddle = -1; // only for held()
+bool held(int code);              // is this key or button down right now
+
 void capture(std::function<void(int code)> callback);
 void cancelCapture();
 bool capturing();

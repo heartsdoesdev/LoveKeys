@@ -39,6 +39,10 @@ void fields(Config& c, Visit&& visit) {
     visit("enabled", c.enabled);
     visit("pos-x", c.posX);
     visit("pos-y", c.posY);
+    visit("custom-layout", c.customLayout);
+    visit("total-cps", c.totalCps);
+    visit("max-cps", c.maxCps);
+    visit("total-clicks", c.clicks);
     visit("key-color", c.keyColor);
     visit("pressed-color", c.pressedColor);
     visit("border-color", c.borderColor);
@@ -92,6 +96,97 @@ struct Writer {
     void operator()(char const* k, Color& in) { v[k] = pack(in); }
 };
 
+matjson::Value writePlacements(std::vector<Placement> const& list) {
+    auto out = matjson::Value::array();
+    for (auto const& p : list) {
+        auto v = matjson::Value::object();
+        v["id"] = p.id;
+        v["ax"] = static_cast<double>(p.ax);
+        v["ay"] = static_cast<double>(p.ay);
+        v["dx"] = static_cast<double>(p.dx);
+        v["dy"] = static_cast<double>(p.dy);
+        v["group"] = p.group;
+        out.push(v);
+    }
+    return out;
+}
+
+std::vector<Placement> readPlacements(matjson::Value const& v, char const* key) {
+    std::vector<Placement> out;
+    if (!v.contains(key) || !v[key].isArray()) return out;
+    for (size_t i = 0; i < v[key].size() && i < kMaxPlacements * 2; ++i) {
+        auto const& p = v[key][i];
+        if (!p.isObject()) continue;
+        out.push_back({integer(p, "id", 0), static_cast<float>(num(p, "ax", .5)), static_cast<float>(num(p, "ay", .5)),
+                       static_cast<float>(num(p, "dx", 0)), static_cast<float>(num(p, "dy", 0)),
+                       integer(p, "group", 0)});
+    }
+    return out;
+}
+
+matjson::Value writeLayout(LayoutState const& s) {
+    auto v = matjson::Value::object();
+    v["custom-layout"] = s.custom;
+    v["placements"] = writePlacements(s.placements);
+    auto offsets = matjson::Value::array();
+    for (auto const& o : s.offsets) {
+        auto k = matjson::Value::object();
+        k["code"] = o.code;
+        k["x"] = static_cast<double>(o.x);
+        k["y"] = static_cast<double>(o.y);
+        offsets.push(k);
+    }
+    v["offsets"] = offsets;
+    v["pos-x"] = static_cast<double>(s.posX);
+    v["pos-y"] = static_cast<double>(s.posY);
+    v["arrangement"] = int(s.arrangement);
+    v["key-size"] = static_cast<double>(s.keySize);
+    v["spacing"] = static_cast<double>(s.spacing);
+    return v;
+}
+
+LayoutState readLayout(matjson::Value const& v) {
+    // Repair the values the same way the live settings are repaired.
+    Config c = defaultConfig();
+    c.customLayout = flag(v, "custom-layout", false);
+    c.placements = readPlacements(v, "placements");
+    c.posX = static_cast<float>(num(v, "pos-x", c.posX));
+    c.posY = static_cast<float>(num(v, "pos-y", c.posY));
+    c.arrangement = clampEnum<Arrangement>(integer(v, "arrangement", 0), Arrangement::Row);
+    c.keySize = static_cast<float>(num(v, "key-size", c.keySize));
+    c.spacing = static_cast<float>(num(v, "spacing", c.spacing));
+    sanitize(c);
+    LayoutState s = captureLayout(c);
+    s.offsets.clear();
+    if (v.contains("offsets") && v["offsets"].isArray()) {
+        for (size_t i = 0; i < v["offsets"].size() && i < kMaxKeys * 2; ++i) {
+            auto const& k = v["offsets"][i];
+            if (!k.isObject()) continue;
+            s.offsets.push_back({integer(k, "code", 0), clampf(static_cast<float>(num(k, "x", 0)), -600.f, 600.f, 0.f),
+                                 clampf(static_cast<float>(num(k, "y", 0)), -600.f, 600.f, 0.f)});
+        }
+    }
+    return s;
+}
+
+std::vector<LayoutPreset> loadPresets() {
+    std::vector<LayoutPreset> list;
+    auto const v = Mod::get()->getSavedValue<matjson::Value>("layout-presets");
+    if (!v.isArray()) return list;
+    for (size_t i = 0; i < v.size() && list.size() < kMaxPresets; ++i) {
+        auto const& p = v[i];
+        if (!p.isObject()) continue;
+        savePreset(list, str(p, "name"), readLayout(p));
+    }
+    return list;
+}
+
+void writeToDisk() {
+    if (auto res = Mod::get()->saveData(); res.isErr()) {
+        log::warn("Could not save LoveKeys settings: {}", res.unwrapErr());
+    }
+}
+
 Config load() {
     Config c = defaultConfig();
     auto const v = Mod::get()->getSavedValue<matjson::Value>("config");
@@ -103,6 +198,9 @@ Config load() {
     c.rainDirection = clampEnum<RainDirection>(integer(v, "rain-direction", int(c.rainDirection)), c.rainDirection);
     c.trail = clampEnum<TrailStyle>(integer(v, "trail", int(c.trail)), c.trail);
     c.particleShape = clampEnum<ParticleShape>(integer(v, "particle-shape", int(c.particleShape)), c.particleShape);
+    c.keyCounter = clampEnum<KeyCounter>(integer(v, "key-counter", int(c.keyCounter)), c.keyCounter);
+    c.counterReset = clampEnum<CounterReset>(integer(v, "counter-reset", int(c.counterReset)), c.counterReset);
+    c.placements = readPlacements(v, "placements");
 
     if (v.contains("keys") && v["keys"].isArray()) {
         c.keys.clear();
@@ -139,6 +237,9 @@ void save() {
     v["rain-direction"] = int(c.rainDirection);
     v["trail"] = int(c.trail);
     v["particle-shape"] = int(c.particleShape);
+    v["key-counter"] = int(c.keyCounter);
+    v["counter-reset"] = int(c.counterReset);
+    v["placements"] = writePlacements(c.placements);
     auto keys = matjson::Value::array();
     for (auto const& b : c.keys) {
         auto k = matjson::Value::object();
@@ -151,9 +252,23 @@ void save() {
     }
     v["keys"] = keys;
     Mod::get()->setSavedValue<matjson::Value>("config", v);
-    if (auto res = Mod::get()->saveData(); res.isErr()) {
-        log::warn("Could not save LoveKeys settings: {}", res.unwrapErr());
+    writeToDisk();
+}
+
+std::vector<LayoutPreset>& presets() {
+    static std::vector<LayoutPreset> list = loadPresets();
+    return list;
+}
+
+void savePresets() {
+    auto out = matjson::Value::array();
+    for (auto const& p : presets()) {
+        auto v = writeLayout(p.state);
+        v["name"] = p.name;
+        out.push(v);
     }
+    Mod::get()->setSavedValue<matjson::Value>("layout-presets", out);
+    writeToDisk();
 }
 
 void resetAll() {
@@ -166,6 +281,8 @@ void resetLayout() {
     Config& c = config();
     c.posX = d.posX;
     c.posY = d.posY;
+    c.customLayout = false;
+    c.placements.clear();
     for (auto& k : c.keys) k.offsetX = k.offsetY = 0;
     save();
 }
@@ -174,6 +291,8 @@ void resetKeys() {
     Config& c = config();
     c.keys = defaultKeys();
     c.arrangement = Config{}.arrangement;
+    c.customLayout = false;
+    c.placements.clear();
     save();
 }
 

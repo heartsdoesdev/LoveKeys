@@ -1,5 +1,5 @@
 #include "Menu.hpp"
-#include "Arrange.hpp"
+#include "Editor.hpp"
 #include "Overlay.hpp"
 #include "../Input.hpp"
 #include "../Store.hpp"
@@ -160,8 +160,7 @@ void Menu::update(float) {
 
 void Menu::fitPreview() {
     auto const& c = store::config();
-    auto const placed = layoutKeys(c);
-    Rect const b = boundsOf(placed);
+    Rect const b = boundsOf(place(c, input::engine().screen));
     float const lane = c.rain ? c.rainLength : 24.f;
     float const needW = std::max(b.w + 16, 30.f);
     float const needH = std::max(b.h + lane + 16, 30.f);
@@ -180,14 +179,15 @@ void Menu::buildTabs() {
     auto menu = CCMenu::create();
     menu->setPosition({0, 0});
     m_tabs->addChild(menu);
-    static char const* const names[] = {"General", "Keys", "Colours", "Font", "Shape", "Rainy", "Particles", "Position"};
-    for (int i = 0; i < 8; ++i) {
-        auto item = button(names[i], 76, 23, m_tab == static_cast<Tab>(i), [this, i] {
+    static char const* const names[] = {"General", "Keys",  "Colours",   "Font",    "Shape",
+                                        "Rainy",   "Counters", "Particles", "Position"};
+    for (int i = 0; i < 9; ++i) {
+        auto item = button(names[i], 76, 22, m_tab == static_cast<Tab>(i), [this, i] {
             input::cancelCapture();
             m_tab = static_cast<Tab>(i);
             this->refresh();
         });
-        item->setPosition({54, kPageY + kPageH - 17 - i * 28.f});
+        item->setPosition({54, kPageY + kPageH - 14 - i * 25.5f});
         menu->addChild(item);
     }
 }
@@ -205,6 +205,7 @@ void Menu::buildPage() {
         case Tab::Font: this->pageFont(); break;
         case Tab::Shape: this->pageShape(); break;
         case Tab::Rainy: this->pageRainy(); break;
+        case Tab::Counters: this->pageCounters(); break;
         case Tab::Particles: this->pageParticles(); break;
         case Tab::Position: this->pagePosition(); break;
     }
@@ -273,12 +274,9 @@ void Menu::pageGeneral() {
     this->rowChoice("", 172, {"Levels", "+ Editor", "Everywhere"}, int(c.showIn),
                     [](int i) { store::config().showIn = static_cast<ShowIn>(i); });
 
-    this->click(button("Preview mode", kPageW - 24, 26, true, [] {
-        store::save();
-        if (auto screen = Arrange::create()) screen->show();
-    }), kPageW / 2, 130);
+    this->click(button("Layout editor", kPageW - 24, 26, true, [this] { this->openEditor(); }), kPageW / 2, 130);
 
-    auto note = label("Full screen preview. Press keys, drag to move.", 4.8f, kPinkLight, false, kPageW - 16);
+    auto note = label("Drag, align and save your layout.", 4.8f, kPinkLight, false, kPageW - 16);
     this->add(note, kPageW / 2, 108);
 
     this->rowLabel("Reset", 74);
@@ -370,6 +368,8 @@ void Menu::pageKeys() {
         this->click(button(sets[i].name, 50, 15, false, [this, i] {
             auto& config = store::config();
             auto const& set = presets()[i];
+            config.customLayout = false; // a new set of keys starts from its own arrangement
+            config.placements.clear();
             config.keys.clear();
             for (int code : set.codes) config.keys.push_back({code});
             config.arrangement = set.arrangement;
@@ -594,10 +594,38 @@ void Menu::importFont() {
     });
 }
 
+void Menu::openEditor() {
+    store::save();
+    if (auto screen = Editor::create([self = Ref(this)] { self->refresh(); })) screen->show();
+}
+
+void Menu::pageCounters() {
+    auto& c = store::config();
+    this->rowLabel("On each key", 217);
+    this->rowChoice("", 199, {"Nothing", "CPS", "Clicks"}, int(c.keyCounter),
+                    [](int i) { store::config().keyCounter = static_cast<KeyCounter>(i); });
+    this->rowToggle("Total CPS", 172, c.totalCps);
+    this->rowToggle("Max CPS", 149, c.maxCps);
+    this->rowToggle("Total clicks", 126, c.clicks);
+    this->rowLabel("Start over", 101);
+    this->rowChoice("", 83, {"Each attempt", "Each level", "By hand"}, int(c.counterReset),
+                    [](int i) { store::config().counterReset = static_cast<CounterReset>(i); });
+    this->click(button("Reset counters now", kPageW - 24, 22, false, [] { input::engine().stats.reset(); }),
+                kPageW / 2, 52);
+    auto note = label("Move the counter boxes in the layout editor.", 4.8f, kPinkPale, false, kPageW - 16);
+    note->setOpacity(160);
+    this->add(note, kPageW / 2, 22);
+}
+
 void Menu::pageShape() {
     auto& c = store::config();
     this->rowSlider("Key size", 217, c.keySize, 18, 70, 1);
-    this->rowSlider("Spacing", 194, c.spacing, 0, 30, 1);
+    if (c.customLayout) {
+        this->rowLabel("Spacing", 194);
+        this->add(label("Set in the layout editor", 5.f, kPinkLight, false, 118), 156, 194);
+    } else {
+        this->rowSlider("Spacing", 194, c.spacing, 0, 30, 1);
+    }
     this->rowSlider("Rounded corners", 171, c.corner, 0, 0.5f, 0.02f, "%", 200);
     this->rowSlider("Border", 148, c.borderWidth, 0, 5, 0.2f);
     this->rowSlider("Key opacity", 125, c.keyOpacity, 0.05f, 1, 0.01f, "%", 100);
@@ -645,16 +673,26 @@ void Menu::pageParticles() {
 void Menu::pagePosition() {
     auto& c = store::config();
     this->rowLabel("Arrangement", 217);
-    this->rowChoice("", 199, {"Row", "Two rows", "Keyboard", "Column"}, int(c.arrangement),
-                    [](int i) { store::config().arrangement = static_cast<Arrangement>(i); });
+    this->rowChoice("", 199, {"Row", "Two rows", "Keyboard", "Column"},
+                    c.customLayout ? -1 : int(c.arrangement), [](int i) {
+        auto& config = store::config();
+        config.arrangement = static_cast<Arrangement>(i);
+        config.customLayout = false;
+        config.placements.clear();
+        for (auto& k : config.keys) k.offsetX = k.offsetY = 0;
+    });
 
-    this->click(button("Drag to position", kPageW - 24, 28, true, [] {
-        store::save();
-        if (auto screen = Arrange::create()) screen->show();
-    }), kPageW / 2, 162);
+    this->click(button("Open layout editor", kPageW - 24, 28, true, [this] { this->openEditor(); }),
+                kPageW / 2, 162);
 
-    this->rowSlider("Across", 128, c.posX, 0, 1, 0.005f, "%", 100);
-    this->rowSlider("Up", 104, c.posY, 0, 1, 0.005f, "%", 100);
+    if (c.customLayout) {
+        this->add(label("Using your custom layout.", 6.f, kWhite, true, kPageW - 16), kPageW / 2, 126);
+        auto warn = label("Picking an arrangement replaces it.", 4.8f, kPinkLight, false, kPageW - 16);
+        this->add(warn, kPageW / 2, 108);
+    } else {
+        this->rowSlider("Across", 128, c.posX, 0, 1, 0.005f, "%", 100);
+        this->rowSlider("Up", 104, c.posY, 0, 1, 0.005f, "%", 100);
+    }
 
     this->click(button("Reset layout", 100, 22, false, [this] {
         store::resetLayout();
@@ -664,10 +702,6 @@ void Menu::pagePosition() {
         store::save();
         Notification::create("Layout saved", NotificationIcon::Success)->show();
     }), kPageW - 60, 64);
-
-    auto note = label("Individual keys can be moved on the drag screen.", 4.8f, kPinkPale, false, kPageW - 16);
-    note->setOpacity(160);
-    this->add(note, kPageW / 2, 30);
 }
 
 } // namespace lk::ui

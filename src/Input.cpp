@@ -23,6 +23,7 @@ struct Held {
 };
 
 std::unordered_map<int, Held> s_held;
+bool s_middle = false;
 std::function<void(int)> s_capture;
 int s_swallowRelease = 0;
 
@@ -59,6 +60,7 @@ Engine& engine() {
     return instance;
 }
 
+bool held(int code) { return code == kMouseMiddle ? s_middle : s_held.contains(code); }
 void capture(std::function<void(int)> callback) { s_capture = std::move(callback); }
 void cancelCapture() { s_capture = nullptr; }
 bool capturing() { return static_cast<bool>(s_capture); }
@@ -109,6 +111,7 @@ $execute {
 
     MouseInputEvent().listen([](MouseInputData& data) -> ListenerResult {
         int code = 0;
+        if (data.button == MouseInputData::Button::Middle) s_middle = data.action == MouseInputData::Action::Press;
         if (data.button == MouseInputData::Button::Left) code = kMouseLeft;
         else if (data.button == MouseInputData::Button::Right) code = kMouseRight;
         else code = static_cast<int>(MouseInputData::buttonToKeyCode(data.button));

@@ -30,13 +30,35 @@ By default the keys show **in levels and the editor**, not on the main menu. Cha
 - **Shape:** key size, spacing, rounded corners, border, opacity, backplate, gloss and glow.
 - **Rainy:** trails that grow while a key is held and drift away on release; rise or fall; Solid, Fade or Neon; speed, length, width, opacity, animation speed, intensity and ripple.
 - **Particles:** hearts, sparkles or dots; amount and size.
-- **Position:** row, two rows, keyboard or column; drag the whole block or single keys, with centre snapping.
+- **Counters:** CPS or click count on each key, plus Total CPS, Max CPS and Total clicks boxes. Counters start over on each attempt, each level, or only when you reset them.
+- **Position:** row, two rows, keyboard or column, and the layout editor.
+
+## Layout editor
+
+Open it from General or Position. The canvas is your game screen with a stand-in level behind it, and it uses the same placement maths as the in-game overlay.
+
+| To do this | Use this |
+|---|---|
+| Move a group, or one key | Drag. The **Groups / Single** button switches; Alt flips it for one click |
+| Select several | Ctrl-click, or drag a box from empty space; Ctrl+A for all |
+| Line things up | Snap (edges, screen centre, neighbours, equal spacing), Grid, the Align and Space buttons |
+| Drag without snapping | Hold Shift |
+| Exact values | Type X, Y or a gap in the Inspect panel; arrows nudge by 1, Shift+arrows by 10 |
+| Group and ungroup | Ctrl+G, Ctrl+Shift+G |
+| Undo and redo | Ctrl+Z, Ctrl+Y |
+| Zoom and pan | Scroll wheel or - / +; drag with the middle button, Space held, or the Pan tool; **Fit** and **1:1** |
+| Save, or throw changes away | Save or Done; Cancel; Revert goes back to the last save |
+| Layout presets | Layouts tab: built-ins, plus your own (save, load, rename, duplicate, delete) |
+
+**Demo** taps your keys for you so you can judge trails, colours and counters. Positions are stored relative to the screen, so a layout follows a change of resolution or aspect ratio and is kept on screen.
 
 Settings save automatically and survive restarts. A maximum of 24 keys can be shown.
 
 ## Known limitations
 
-- Compiled for both versions, but **not yet tested inside the game**.
+- Compiled for both versions, but **not yet tested inside the game**. The editor has been driven with simulated input against a stand-in for the game engine.
+- Holding Space pans the editor, even if Space is one of your tracked keys.
+- CPS counts presses in the last second.
 - Windows only.
 - Mouse buttons are not caught by "Add any other key"; use the LMB and RMB buttons.
 - On non-US keyboard layouts, automatic labels follow the US key position. Set a custom label to change it.
@@ -50,10 +72,11 @@ Settings save automatically and survive restarts. A maximum of 24 keys can be sh
 
 GitHub Actions builds both versions on every push (`.github/workflows/build.yml`). To build locally, install the Geode CLI and SDK, then run `geode build`. For 2.2081, set `geode` to `5.11.2` and `gd.win` to `2.2081` in `mod.json` first.
 
-`tests/core_tests.cpp` covers layout, settings repair and trail timing, and `tests/font_tests.cpp` covers font loading and letter rendering:
+`tests/core_tests.cpp` covers settings repair and trail timing, `tests/layout_tests.cpp` covers placement, editing and counters, `tests/store_tests.cpp` covers saving (it needs the matjson sources, see the workflow), and `tests/font_tests.cpp` covers font loading and letter rendering:
 
 ```
 g++ -std=c++23 tests/core_tests.cpp -o core_tests && ./core_tests
+g++ -std=c++23 tests/layout_tests.cpp -o layout_tests && ./layout_tests
 g++ -std=c++23 tests/font_tests.cpp src/core/FontRaster.cpp -o font_tests && ./font_tests
 ```
 

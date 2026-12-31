@@ -153,7 +153,7 @@ int main() {
                 h.build(k, m, text);
                 CHECK(!m.verts.empty() && m.verts.size() % 3 == 0);
                 CHECK(allFinite(m));
-                CHECK(text.size() == 3); // the arrow key is drawn as a symbol
+                CHECK(text.size() == 13); // 3 labels (the arrow is a symbol), 4 key counters, 3 titled panels
             }
         }
     }

@@ -17,7 +17,7 @@ public:
     void update(float dt) override;
 
 private:
-    enum class Tab { General, Keys, Colours, Font, Shape, Rainy, Particles, Position };
+    enum class Tab { General, Keys, Colours, Font, Shape, Rainy, Counters, Particles, Position };
 
     bool setup();
     void buildTabs();
@@ -31,6 +31,8 @@ private:
     void importFont();
     void pageShape();
     void pageRainy();
+    void pageCounters();
+    void openEditor();
     void pageParticles();
     void pagePosition();
 

@@ -3,7 +3,9 @@
 // Animation system: press springs, rain drops, ripples and particles,
 // driven by real press / release events, and drawn into a Mesh.
 
+#include "Layout.hpp"
 #include "Mesh.hpp"
+#include "Stats.hpp"
 #include <deque>
 #include <unordered_map>
 
@@ -44,9 +46,9 @@ struct KeyState {
 };
 
 struct TextItem {
-    size_t key;     // index into Config::keys
-    Point centre;   // relative to the block centre
-    float height;   // wanted capital height in overlay units
+    int id;         // element it belongs to
+    Point centre;   // screen points
+    float height;   // wanted capital height in screen points
     float maxWidth;
     float alpha;
     std::string text;
@@ -54,7 +56,10 @@ struct TextItem {
 
 class Engine {
 public:
-    double now = 0;
+    double now = 0;   // animation time
+    double clock = 0; // real time for the counters; unlike `now` it never skips a stall
+    Screen screen;
+    Stats stats;
     std::unordered_map<int, KeyState> states;
     std::vector<Particle> particles;
 
@@ -72,18 +77,18 @@ public:
     }
 
     void press(Config const& c, int code) {
-        auto const placed = layoutKeys(c);
-        for (auto const& p : placed) {
-            if (c.keys[p.index].code != code) continue;
+        for (auto const& e : place(c, screen)) {
+            if (e.kind != ElementKind::Key || e.id != code) continue;
             auto& s = states[code];
             if (s.down) return; // key repeat
             s.down = true;
             s.lastPress = now;
+            stats.press(code, clock);
             if (c.rain) {
                 s.drops.push_back({now, -1});
                 if (s.drops.size() > kMaxDrops) s.drops.pop_front();
             }
-            if (c.particles) burst(c, p.rect);
+            if (c.particles) burst(c, e.rect);
             return;
         }
     }
@@ -108,6 +113,7 @@ public:
     }
 
     void update(Config const& c, double dt) {
+        if (std::isfinite(dt) && dt > 0) clock += dt;
         dt = std::clamp(dt, 0.0, 0.1);
         now += dt;
         float const attack = 1.f - std::exp(-static_cast<float>(dt) * 45.f * c.animSpeed);
@@ -130,76 +136,28 @@ public:
         }
     }
 
-    // Draws back to front: backplate, rain, glow, keys, ripples, particles.
+    // Draws back to front: backplates, rain, glow, keys, ripples, counters, particles.
     void build(Config const& c, Mesh& m, std::vector<TextItem>& text) const {
         m.clear();
         text.clear();
-        auto const placed = layoutKeys(c);
-        if (placed.empty()) return;
+        auto const items = place(c, screen);
+        if (items.empty()) return;
 
         float const dir = c.rainDirection == RainDirection::Rise ? 1.f : -1.f;
-        float const speed = c.animSpeed;
 
-        if (c.backOpacity > 0) {
-            Rect const b = boundsOf(placed);
-            float const pad = 7.f;
-            Rect const plate{b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad};
-            m.roundRect(plate, c.keySize * c.corner + pad * .6f, rgba(c.backColor, c.backOpacity));
-        }
+        if (c.backOpacity > 0) drawPlates(c, m, items);
 
         if (c.rain) {
-            for (auto const& p : placed) drawRain(c, m, p, dir);
+            for (auto const& e : items) {
+                if (e.kind == ElementKind::Key) drawRain(c, m, e, dir);
+            }
         }
 
-        for (auto const& p : placed) {
-            auto const& key = c.keys[p.index];
-            KeyState const* s = nullptr;
-            if (auto it = states.find(key.code); it != states.end()) s = &it->second;
-            float const press = s ? s->press : 0.f;
-
-            // press squash
-            float const shrink = press * 0.07f * c.intensity;
-            Rect r{p.rect.x + p.rect.w * shrink / 2, p.rect.y + p.rect.h * shrink / 2,
-                   p.rect.w * (1 - shrink), p.rect.h * (1 - shrink)};
-            float const radius = std::min(r.w, r.h) * c.corner;
-
-            if (c.glow && c.glowStrength > 0) {
-                float const g = c.glowStrength * (0.14f + 0.86f * press);
-                m.glow(r, radius, c.keySize * (0.16f + 0.24f * press * c.intensity),
-                       rgba(c.pressedColor, g * 0.75f));
-            }
-
-            RGBA const face = mix(rgba(c.keyColor, c.keyOpacity),
-                                  rgba(c.pressedColor, std::min(1.f, c.keyOpacity + .15f)), press);
-            m.roundRect(r, radius, face, lighten(face, 0.10f + 0.12f * press));
-
-            if (c.gloss) {
-                Rect const shine{r.x + r.w * .08f, r.y + r.h * .54f, r.w * .84f, r.h * .36f};
-                float const a = (0.14f + 0.14f * press) * c.keyOpacity;
-                m.roundRect(shine, std::min(radius, shine.h / 2), {1, 1, 1, 0.01f}, {1, 1, 1, a});
-            }
-
-            RGBA const edge = mix(rgba(c.borderColor, 0.9f), lighten(rgba(c.borderColor, 1.f), .55f), press);
-            m.border(r, radius, c.borderWidth, withAlpha(edge, edge.a * .65f), edge);
-
-            if (c.ripple && s && c.intensity > 0) {
-                float const t = static_cast<float>(now - s->lastPress) * speed / 0.38f;
-                if (t >= 0 && t < 1) {
-                    float const grow = (1 - (1 - t) * (1 - t)) * c.keySize * 0.42f * c.intensity;
-                    Rect const o{r.x - grow, r.y - grow, r.w + 2 * grow, r.h + 2 * grow};
-                    RGBA const col = rgba(c.borderColor, (1 - t) * 0.8f);
-                    m.border(o, radius + grow, 1.3f, col, col);
-                }
-            }
-
-            RGBA const ink = rgba(c.textColor, 0.96f);
-            float const lift = c.gloss ? -r.h * .01f : 0.f;
-            Glyph const glyph = key.label.empty() ? glyphFor(key.code) : Glyph::None;
-            if (glyph != Glyph::None) {
-                m.arrow({r.cx(), r.cy()}, r.h * 0.2f * c.textScale, glyph, ink);
-            } else {
-                text.push_back({p.index, {r.cx(), r.cy() + lift}, r.h * 0.34f, r.w * 0.8f, 0.96f, labelFor(key)});
-            }
+        for (auto const& e : items) {
+            if (e.kind == ElementKind::Key) drawKey(c, m, text, e);
+        }
+        for (auto const& e : items) {
+            if (e.kind != ElementKind::Key) drawStat(c, m, text, e);
         }
 
         for (auto const& p : particles) {
@@ -216,6 +174,108 @@ public:
     }
 
 private:
+    // One backplate behind each group, and behind each element that is on its own.
+    static void drawPlates(Config const& c, Mesh& m, std::vector<Element> const& items) {
+        float const pad = 7.f;
+        std::vector<int> done;
+        for (auto const& e : items) {
+            Rect b = e.rect;
+            if (e.group > 0) {
+                if (std::find(done.begin(), done.end(), e.group) != done.end()) continue;
+                done.push_back(e.group);
+                for (auto const& o : items) {
+                    if (o.group == e.group) b = unite(b, o.rect);
+                }
+            }
+            Rect const plate{b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad};
+            m.roundRect(plate, c.keySize * c.corner + pad * .6f, rgba(c.backColor, c.backOpacity));
+        }
+    }
+
+    // The face shared by keys and counter panels. press runs 0..1.
+    void drawFace(Config const& c, Mesh& m, Rect r, float press) const {
+        float const radius = std::min(r.w, r.h) * c.corner;
+
+        if (c.glow && c.glowStrength > 0) {
+            float const g = c.glowStrength * (0.14f + 0.86f * press);
+            m.glow(r, radius, c.keySize * (0.16f + 0.24f * press * c.intensity),
+                   rgba(c.pressedColor, g * 0.75f));
+        }
+
+        RGBA const face = mix(rgba(c.keyColor, c.keyOpacity),
+                              rgba(c.pressedColor, std::min(1.f, c.keyOpacity + .15f)), press);
+        m.roundRect(r, radius, face, lighten(face, 0.10f + 0.12f * press));
+
+        if (c.gloss) {
+            Rect const shine{r.x + r.w * .08f, r.y + r.h * .54f, r.w * .84f, r.h * .36f};
+            float const a = (0.14f + 0.14f * press) * c.keyOpacity;
+            m.roundRect(shine, std::min(radius, shine.h / 2), {1, 1, 1, 0.01f}, {1, 1, 1, a});
+        }
+
+        RGBA const edge = mix(rgba(c.borderColor, 0.9f), lighten(rgba(c.borderColor, 1.f), .55f), press);
+        m.border(r, radius, c.borderWidth, withAlpha(edge, edge.a * .65f), edge);
+    }
+
+    void drawKey(Config const& c, Mesh& m, std::vector<TextItem>& text, Element const& e) const {
+        auto const& key = c.keys[e.key];
+        KeyState const* s = nullptr;
+        if (auto it = states.find(key.code); it != states.end()) s = &it->second;
+        float const press = s ? s->press : 0.f;
+
+        // press squash
+        float const shrink = press * 0.07f * c.intensity;
+        Rect const r{e.rect.x + e.rect.w * shrink / 2, e.rect.y + e.rect.h * shrink / 2,
+                     e.rect.w * (1 - shrink), e.rect.h * (1 - shrink)};
+        float const radius = std::min(r.w, r.h) * c.corner;
+        drawFace(c, m, r, press);
+
+        if (c.ripple && s && c.intensity > 0) {
+            float const t = static_cast<float>(now - s->lastPress) * c.animSpeed / 0.38f;
+            if (t >= 0 && t < 1) {
+                float const grow = (1 - (1 - t) * (1 - t)) * c.keySize * 0.42f * c.intensity;
+                Rect const o{r.x - grow, r.y - grow, r.w + 2 * grow, r.h + 2 * grow};
+                RGBA const col = rgba(c.borderColor, (1 - t) * 0.8f);
+                m.border(o, radius + grow, 1.3f, col, col);
+            }
+        }
+
+        bool const counted = c.keyCounter != KeyCounter::Off;
+        float const lift = counted ? r.h * .12f : (c.gloss ? -r.h * .01f : 0.f);
+        Glyph const glyph = key.label.empty() ? glyphFor(key.code) : Glyph::None;
+        if (glyph != Glyph::None) {
+            float const size = r.h * (counted ? 0.17f : 0.2f) * c.textScale;
+            m.arrow({r.cx(), r.cy() + (counted ? lift : 0.f)}, size, glyph, rgba(c.textColor, 0.96f));
+        } else {
+            float const height = r.h * (counted ? 0.29f : 0.34f) * c.textScale;
+            text.push_back({e.id, {r.cx(), r.cy() + lift}, height, r.w * 0.8f, 0.96f, labelFor(key)});
+        }
+        if (counted) {
+            uint64_t const n = c.keyCounter == KeyCounter::Cps
+                                   ? static_cast<uint64_t>(stats.cps(key.code, clock))
+                                   : stats.count(key.code);
+            float const height = r.h * 0.17f * std::min(c.textScale, 1.2f);
+            text.push_back({e.id, {r.cx(), r.cy() - r.h * .25f}, height, r.w * 0.8f, 0.82f, std::to_string(n)});
+        }
+    }
+
+    void drawStat(Config const& c, Mesh& m, std::vector<TextItem>& text, Element const& e) const {
+        Rect const r = e.rect;
+        drawFace(c, m, r, 0.f);
+        char const* title = "CLICKS";
+        uint64_t value = stats.total();
+        if (e.kind == ElementKind::TotalCps) {
+            title = "CPS";
+            value = static_cast<uint64_t>(stats.totalCps(clock));
+        } else if (e.kind == ElementKind::MaxCps) {
+            title = "MAX";
+            value = static_cast<uint64_t>(stats.peak());
+        }
+        float const scale = std::min(c.textScale, 1.2f);
+        text.push_back({e.id, {r.cx(), r.cy() + r.h * .23f}, r.h * 0.2f * scale, r.w * 0.86f, 0.72f, title});
+        text.push_back({e.id, {r.cx(), r.cy() - r.h * .15f}, r.h * 0.34f * scale, r.w * 0.86f, 0.98f,
+                        std::to_string(value)});
+    }
+
     uint32_t m_seed = 0x1ce5a1u;
 
     float rnd() {
@@ -242,8 +302,8 @@ private:
         }
     }
 
-    void drawRain(Config const& c, Mesh& m, PlacedKey const& p, float dir) const {
-        auto it = states.find(c.keys[p.index].code);
+    void drawRain(Config const& c, Mesh& m, Element const& p, float dir) const {
+        auto it = states.find(p.id);
         if (it == states.end()) return;
         float const w = p.rect.w * c.rainWidth;
         float const x = p.rect.cx() - w / 2;

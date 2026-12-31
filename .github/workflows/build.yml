@@ -10,6 +10,15 @@ jobs:
         run: |
           g++ -std=c++23 -Wall -fsanitize=address,undefined tests/core_tests.cpp -o core_tests
           ./core_tests
+          g++ -std=c++23 -Wall -fsanitize=address,undefined tests/layout_tests.cpp -o layout_tests
+          ./layout_tests
+          # the game's JSON library with the versions it pins, to test saving for real
+          git clone -q https://github.com/geode-sdk/result.git /tmp/result && git -C /tmp/result checkout -q v1.4.1
+          git clone -q https://github.com/geode-sdk/json.git /tmp/matjson && git -C /tmp/matjson checkout -q 72844b6196202caf4e7aab0dc2868cfb10d9b981
+          git clone -q https://github.com/geode-sdk/ordered-map.git /tmp/om && git -C /tmp/om checkout -q d4d347edfd26c50b9429522c9f112186d01a8698
+          git clone -q --depth 1 --branch v8.3.2 https://github.com/fastfloat/fast_float.git /tmp/ff
+          g++ -std=c++23 -fsanitize=address,undefined -Itests/stub -Isrc -I/tmp/matjson/include -I/tmp/matjson/src -I/tmp/result/include -I/tmp/om/include -I/tmp/ff/include tests/store_tests.cpp src/Store.cpp /tmp/matjson/src/*.cpp /tmp/matjson/src/external/zmij.cc -o store_tests
+          ./store_tests
           g++ -std=c++23 -fsanitize=address,undefined tests/font_tests.cpp src/core/FontRaster.cpp -o font_tests
           ./font_tests
 

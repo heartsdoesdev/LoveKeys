@@ -64,8 +64,8 @@ namespace {
 
 constexpr float kRenderCap = 64.f; // letters are rasterised at this capital height, in pixels
 
-// A white sprite whose transparency is the given alpha image.
-CCSprite* alphaSprite(std::vector<uint8_t> const& alpha, font::TextImage const& image) {
+// A white texture whose transparency is the given alpha image.
+geode::Ref<CCTexture2D> alphaTexture(std::vector<uint8_t> const& alpha, font::TextImage const& image) {
     std::vector<uint8_t> rgba(alpha.size() * 4, 255);
     for (size_t i = 0; i < alpha.size(); ++i) rgba[i * 4 + 3] = alpha[i];
     auto texture = new CCTexture2D();
@@ -74,17 +74,40 @@ CCSprite* alphaSprite(std::vector<uint8_t> const& alpha, font::TextImage const& 
         texture->release();
         return nullptr;
     }
-    auto sprite = CCSprite::createWithTexture(texture);
+    geode::Ref<CCTexture2D> held = texture;
     texture->release();
-    if (sprite) {
-        sprite->setAnchorPoint({image.centreX / image.width, 1.f - image.centreY / image.height});
-    }
+    return held;
+}
+
+CCSprite* anchored(CCTexture2D* texture, CCPoint anchor) {
+    if (!texture) return nullptr;
+    auto sprite = CCSprite::createWithTexture(texture);
+    if (sprite) sprite->setAnchorPoint(anchor);
     return sprite;
 }
 
 ccColor3B toCC(Color c) { return {c.r, c.g, c.b}; }
 
 } // namespace
+
+Visualizer::Art const& Visualizer::art(Config const& config, std::string const& text) {
+    if (m_art.size() > 300) m_art.clear(); // a long session of click counts
+    auto [it, fresh] = m_art.try_emplace(text);
+    if (!fresh) return it->second;
+
+    auto face = fonts::face(config.font);
+    auto const spare = fonts::fallback();
+    if (!face) face = spare;
+    if (!face) return it->second;
+    float const outlinePx = config.outline > 0 ? 2.f + config.outline * 9.f : 0.f;
+    auto const image = font::render(text, *face, spare.get(), kRenderCap, outlinePx);
+    if (image.width <= 0) return it->second;
+    it->second.anchor = {image.centreX / image.width, 1.f - image.centreY / image.height};
+    it->second.inkWidth = static_cast<float>(image.inkWidth);
+    it->second.fill = alphaTexture(image.fill, image);
+    if (!image.outline.empty()) it->second.outline = alphaTexture(image.outline, image);
+    return it->second;
+}
 
 void Visualizer::buildLetter(Letter& letter, Config const& config, std::string const& text) {
     if (letter.node) letter.node->removeFromParent();
@@ -95,35 +118,24 @@ void Visualizer::buildLetter(Letter& letter, Config const& config, std::string c
     auto const offset = [](float cap) { return CCPoint{cap * 0.08f, -cap * 0.11f}; };
 
     if (!fonts::isGameFont(config.font)) {
-        auto face = fonts::face(config.font);
-        auto const spare = fonts::fallback();
-        if (!face) face = spare;
-        if (face) {
-            float const outlinePx = config.outline > 0 ? 2.f + config.outline * 9.f : 0.f;
-            auto const image = font::render(text, *face, spare.get(), kRenderCap, outlinePx);
+        auto const& cached = this->art(config, text);
+        if (cached.fill) {
             float const csf = CCDirector::get()->getContentScaleFactor();
             letter.cap = kRenderCap / csf;
-            letter.width = image.inkWidth / csf;
-            if (image.width > 0) {
-                auto const& silhouette = image.outline.empty() ? image.fill : image.outline;
-                if (config.shadow) {
-                    if (auto sprite = alphaSprite(silhouette, image)) {
-                        sprite->setPosition(offset(letter.cap));
-                        letter.node->addChild(sprite, 0);
-                        letter.shadow = sprite;
-                    }
-                }
-                if (!image.outline.empty()) {
-                    if (auto sprite = alphaSprite(image.outline, image)) {
-                        letter.node->addChild(sprite, 1);
-                        letter.outline = sprite;
-                    }
-                }
-                if (auto sprite = alphaSprite(image.fill, image)) {
-                    letter.node->addChild(sprite, 2);
-                    letter.fill = sprite;
-                }
+            letter.width = cached.inkWidth / csf;
+            auto add = [&](CCTexture2D* texture, int order, CCPoint at) -> CCSprite* {
+                auto sprite = anchored(texture, cached.anchor);
+                if (!sprite) return nullptr;
+                sprite->setPosition(at);
+                letter.node->addChild(sprite, order);
+                return sprite;
+            };
+            if (config.shadow) {
+                auto const& silhouette = cached.outline ? cached.outline : cached.fill;
+                letter.shadow = add(silhouette, 0, offset(letter.cap));
             }
+            if (cached.outline) letter.outline = add(cached.outline, 1, {0, 0});
+            letter.fill = add(cached.fill, 2, {0, 0});
             return;
         }
     }
@@ -145,6 +157,12 @@ void Visualizer::buildLetter(Letter& letter, Config const& config, std::string c
 void Visualizer::redraw(Config const& config, Engine const& engine) {
     engine.build(config, m_mesh->mesh, m_text);
 
+    auto const style = fmt::format("{}|{}|{}", fonts::generation(), config.font, config.outline);
+    if (style != m_artStyle) {
+        m_art.clear();
+        m_artStyle = style;
+    }
+
     while (m_letters.size() < m_text.size()) m_letters.emplace_back();
     for (size_t i = 0; i < m_letters.size(); ++i) {
         auto& letter = m_letters[i];
@@ -153,14 +171,13 @@ void Visualizer::redraw(Config const& config, Engine const& engine) {
             continue;
         }
         auto const& item = m_text[i];
-        auto const key = fmt::format("{}|{}|{}|{}|{}", fonts::generation(), config.font,
-                                     config.outline, config.shadow, item.text);
+        auto const key = fmt::format("{}|{}|{}", style, config.shadow, item.text);
         if (key != letter.key) {
             this->buildLetter(letter, config, item.text);
             letter.key = key;
         }
 
-        float scale = item.height * config.textScale / letter.cap;
+        float scale = item.height / letter.cap;
         if (item.maxWidth > 0 && letter.width * scale > item.maxWidth) scale = item.maxWidth / letter.width;
         letter.node->setVisible(true);
         letter.node->setScale(scale);
