@@ -102,7 +102,7 @@ Visualizer::Art const& Visualizer::art(Config const& config, std::string const& 
     float const outlinePx = config.outline > 0 ? 2.f + config.outline * 9.f : 0.f;
     auto const image = font::render(text, *face, spare.get(), kRenderCap, outlinePx);
     if (image.width <= 0) return it->second;
-    it->second.anchor = {image.centreX / image.width, 1.f - image.centreY / image.height};
+    it->second.anchor = CCPoint(image.centreX / image.width, 1.f - image.centreY / image.height);
     it->second.inkWidth = static_cast<float>(image.inkWidth);
     it->second.fill = alphaTexture(image.fill, image);
     if (!image.outline.empty()) it->second.outline = alphaTexture(image.outline, image);
