@@ -101,6 +101,46 @@ public:
         }
     }
 
+    // Rounded rectangle built from non-overlapping horizontal strips, so tall
+    // translucent shapes can carry a smooth vertical fade with no seams.
+    template <class Shade>
+    void column(Rect r, float radius, Shade shade, float maxStrip = 14.f, float feather = 0.6f) {
+        if (r.w <= 0 || r.h <= 0) return;
+        radius = std::clamp(radius, 0.f, std::min(r.w, r.h) / 2);
+        struct Row { float y, inset; };
+        std::vector<Row> rows;
+        constexpr int kArc = 6;
+        for (int i = 0; i <= kArc; ++i) {
+            float const a = 1.5707963f * i / kArc;
+            rows.push_back({r.y + radius * (1 - std::cos(a)), radius * (1 - std::sin(a))});
+        }
+        float const from = r.y + radius, to = r.top() - radius;
+        int const strips = std::max(1, static_cast<int>(std::ceil((to - from) / maxStrip)));
+        for (int i = 1; i <= strips; ++i) rows.push_back({from + (to - from) * i / strips, 0.f});
+        for (int i = 1; i <= kArc; ++i) {
+            float const a = 1.5707963f * i / kArc;
+            rows.push_back({r.top() - radius * (1 - std::sin(a)), radius * (1 - std::cos(a))});
+        }
+        auto at = [&](float x, float y) { return Vertex{x, y, shade(Point{x, y})}; };
+        auto clear = [&](float x, float y, float sy) { return Vertex{x, y, withAlpha(shade(Point{x, sy}), 0.f)}; };
+        for (size_t i = 0; i + 1 < rows.size(); ++i) {
+            auto const &a = rows[i], &b = rows[i + 1];
+            float const al = r.x + a.inset, ar = r.right() - a.inset;
+            float const bl = r.x + b.inset, br = r.right() - b.inset;
+            quad(at(al, a.y), at(ar, a.y), at(br, b.y), at(bl, b.y));
+            if (feather > 0) {
+                quad(clear(al - feather, a.y, a.y), at(al, a.y), at(bl, b.y), clear(bl - feather, b.y, b.y));
+                quad(at(ar, a.y), clear(ar + feather, a.y, a.y), clear(br + feather, b.y, b.y), at(br, b.y));
+            }
+        }
+        if (feather > 0) {
+            float const l = r.x + rows.front().inset, rr = r.right() - rows.front().inset;
+            quad(clear(l, r.y - feather, r.y), clear(rr, r.y - feather, r.y), at(rr, r.y), at(l, r.y));
+            float const tl = r.x + rows.back().inset, tr = r.right() - rows.back().inset;
+            quad(at(tl, r.top()), at(tr, r.top()), clear(tr, r.top() + feather, r.top()), clear(tl, r.top() + feather, r.top()));
+        }
+    }
+
     // Vertical gradient from `bottom` to `top`.
     void roundRect(Rect r, float radius, RGBA bottom, RGBA top) {
         roundRectShaded(r, radius, [&](Point p) {
@@ -124,14 +164,14 @@ public:
     void glow(Rect r, float radius, float spread, RGBA c) {
         if (spread <= 0 || c.a <= 0) return;
         Rect const mid{r.x - spread * .4f, r.y - spread * .4f, r.w + spread * .8f, r.h + spread * .8f};
-        Rect const far{r.x - spread, r.y - spread, r.w + spread * 2, r.h + spread * 2};
+        Rect const outerRect{r.x - spread, r.y - spread, r.w + spread * 2, r.h + spread * 2};
         auto const a = roundOutline(r, radius);
         auto const b = roundOutline(mid, radius + spread * .4f);
-        auto const d = roundOutline(far, radius + spread);
-        auto near = [&](Point) { return c; };
+        auto const d = roundOutline(outerRect, radius + spread);
+        auto solid = [&](Point) { return c; };
         auto half = [&](Point) { return withAlpha(c, c.a * .35f); };
         auto none = [&](Point) { return withAlpha(c, 0.f); };
-        ring(a, b, near, half);
+        ring(a, b, solid, half);
         ring(b, d, half, none);
     }
 

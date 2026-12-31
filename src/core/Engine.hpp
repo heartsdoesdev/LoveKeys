@@ -272,7 +272,6 @@ private:
                 m.glow(r, radius, c.keySize * 0.16f * (0.5f + c.intensity * .5f), rgba(c.rainColor, a));
             }
 
-            // Slice tall drops so the fade stays smooth.
             auto shade = [&](Point q) {
                 float a = c.rainOpacity * fadeAt(q.y);
                 RGBA col = rgba(c.rainColor, a);
@@ -284,22 +283,7 @@ private:
                 return col;
             };
 
-            if (h > 24.f) {
-                // rounded caps plus sliced body
-                float const cap = std::max(radius, 1.f);
-                m.roundRectShaded({x, y, w, cap * 2}, radius, shade);
-                m.roundRectShaded({x, y + h - cap * 2, w, cap * 2}, radius, shade);
-                float const bottom = y + cap, top = y + h - cap;
-                int const slices = std::max(1, static_cast<int>((top - bottom) / 14.f));
-                for (int i = 0; i < slices; ++i) {
-                    float const a = bottom + (top - bottom) * i / slices;
-                    float const b = bottom + (top - bottom) * (i + 1) / slices;
-                    m.quad({x, a, shade({x, a})}, {x + w, a, shade({x + w, a})},
-                           {x + w, b, shade({x + w, b})}, {x, b, shade({x, b})});
-                }
-            } else {
-                m.roundRectShaded(r, radius, shade);
-            }
+            m.column(r, radius, shade);
 
             if (c.trail == TrailStyle::Neon && w > 4 && h > 3) {
                 Rect const core{x + w * .32f, y + 1.f, w * .36f, h - 2.f};

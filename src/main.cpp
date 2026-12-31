@@ -5,7 +5,6 @@
 
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
-#include <Geode/modify/PlayLayer.hpp>
 
 using namespace geode::prelude;
 
@@ -55,13 +54,5 @@ struct LoveKeysPauseLayer : Modify<LoveKeysPauseLayer, PauseLayer> {
     void customSetup() {
         PauseLayer::customSetup();
         addEntryButton(this, "right-button-menu", 32.f);
-    }
-};
-
-struct LoveKeysPlayLayer : Modify<LoveKeysPlayLayer, PlayLayer> {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
-        lk::overlay::ensure();
-        return true;
     }
 };
