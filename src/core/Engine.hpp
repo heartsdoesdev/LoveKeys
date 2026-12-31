@@ -196,7 +196,7 @@ public:
             float const lift = c.gloss ? -r.h * .01f : 0.f;
             Glyph const glyph = key.label.empty() ? glyphFor(key.code) : Glyph::None;
             if (glyph != Glyph::None) {
-                m.arrow({r.cx(), r.cy()}, r.h * 0.2f, glyph, ink);
+                m.arrow({r.cx(), r.cy()}, r.h * 0.2f * c.textScale, glyph, ink);
             } else {
                 text.push_back({p.index, {r.cx(), r.cy() + lift}, r.h * 0.34f, r.w * 0.8f, 0.96f, labelFor(key)});
             }

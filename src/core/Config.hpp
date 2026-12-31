@@ -62,6 +62,13 @@ struct Config {
     bool glow = true;
     float glowStrength = 0.6f;
 
+    // Letters on the keys
+    std::string font = "poppins";     // built-in id, or "file:<name>" for an imported font
+    float textScale = 1.f;
+    float outline = 0.f;              // 0 none .. 1 thick
+    Color outlineColor{70, 8, 44};
+    bool shadow = false;
+
     // Rainy effects
     bool rain = true;
     Color rainColor{255, 105, 190};
@@ -112,6 +119,9 @@ inline void sanitize(Config& c) {
     c.spacing = clampf(c.spacing, 0.f, 30.f, d.spacing);
     c.corner = clampf(c.corner, 0.f, 0.5f, d.corner);
     c.borderWidth = clampf(c.borderWidth, 0.f, 5.f, d.borderWidth);
+    c.textScale = clampf(c.textScale, 0.5f, 1.8f, d.textScale);
+    c.outline = clampf(c.outline, 0.f, 1.f, d.outline);
+    if (c.font.empty() || c.font.size() > 260) c.font = d.font;
     c.glowStrength = clampf(c.glowStrength, 0.f, 1.f, d.glowStrength);
     c.rainSpeed = clampf(c.rainSpeed, 30.f, 600.f, d.rainSpeed);
     c.rainLength = clampf(c.rainLength, 20.f, 320.f, d.rainLength);

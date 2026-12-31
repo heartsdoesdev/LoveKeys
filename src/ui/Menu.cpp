@@ -4,6 +4,11 @@
 #include "../Input.hpp"
 #include "../Store.hpp"
 #include "../core/ColorMath.hpp"
+#include "../Fonts.hpp"
+
+#include <Geode/loader/Mod.hpp>
+#include <Geode/utils/async.hpp>
+#include <Geode/utils/file.hpp>
 
 using namespace geode::prelude;
 
@@ -175,14 +180,14 @@ void Menu::buildTabs() {
     auto menu = CCMenu::create();
     menu->setPosition({0, 0});
     m_tabs->addChild(menu);
-    static char const* const names[] = {"General", "Keys", "Colours", "Shape", "Rainy", "Particles", "Position"};
-    for (int i = 0; i < 7; ++i) {
-        auto item = button(names[i], 76, 24, m_tab == static_cast<Tab>(i), [this, i] {
+    static char const* const names[] = {"General", "Keys", "Colours", "Font", "Shape", "Rainy", "Particles", "Position"};
+    for (int i = 0; i < 8; ++i) {
+        auto item = button(names[i], 76, 23, m_tab == static_cast<Tab>(i), [this, i] {
             input::cancelCapture();
             m_tab = static_cast<Tab>(i);
             this->refresh();
         });
-        item->setPosition({54, kPageY + kPageH - 20 - i * 31.f});
+        item->setPosition({54, kPageY + kPageH - 17 - i * 28.f});
         menu->addChild(item);
     }
 }
@@ -197,6 +202,7 @@ void Menu::buildPage() {
         case Tab::General: this->pageGeneral(); break;
         case Tab::Keys: this->pageKeys(); break;
         case Tab::Colours: this->pageColours(); break;
+        case Tab::Font: this->pageFont(); break;
         case Tab::Shape: this->pageShape(); break;
         case Tab::Rainy: this->pageRainy(); break;
         case Tab::Particles: this->pageParticles(); break;
@@ -491,6 +497,101 @@ void Menu::pageColours() {
             this->refresh();
         }), 34.5f + i * 53.f, 27);
     }
+}
+
+void Menu::pageFont() {
+    auto& c = store::config();
+    auto const entries = fonts::list();
+    constexpr int kPerPage = 8;
+    int const pages = std::max(1, (static_cast<int>(entries.size()) + kPerPage - 1) / kPerPage);
+    m_fontPage = std::clamp(m_fontPage, 0, pages - 1);
+
+    for (int slot = 0; slot < kPerPage; ++slot) {
+        int const index = m_fontPage * kPerPage + slot;
+        if (index >= static_cast<int>(entries.size())) break;
+        auto const& entry = entries[index];
+        this->click(button(entry.name, 103, 16, entry.id == c.font, [this, id = entry.id] {
+            if (!fonts::isGameFont(id) && !fonts::face(id)) {
+                Notification::create("That font could not be loaded", NotificationIcon::Error)->show();
+                return;
+            }
+            store::config().font = id;
+            this->refresh();
+        }), 60.f + (slot % 2) * 108.f, 219 - (slot / 2) * 18.f);
+    }
+    if (pages > 1) {
+        this->click(button("<", 16, 14, false, [this, pages] {
+            m_fontPage = (m_fontPage + pages - 1) % pages;
+            this->refresh();
+        }), 84, 147);
+        this->add(label(fmt::format("{}/{}", m_fontPage + 1, pages), 5.f), kPageW / 2, 147);
+        this->click(button(">", 16, 14, false, [this, pages] {
+            m_fontPage = (m_fontPage + 1) % pages;
+            this->refresh();
+        }), 144, 147);
+    }
+
+    bool const imported = c.font.starts_with("file:");
+    this->click(button("Import font", 82, 18, true, [this] { this->importFont(); }), 49, 127);
+    this->click(button("Folder", 58, 18, false, [] {
+        fonts::folder(); // creates it
+        geode::utils::file::openFolder(Mod::get()->getSaveDir() / "fonts");
+    }), 124, 127);
+    this->click(button(imported ? "Remove" : "Rescan", 62, 18, false, [this, imported] {
+        if (imported) {
+            fonts::removeImported(store::config().font);
+            store::config().font = "poppins";
+        } else {
+            fonts::invalidate();
+        }
+        this->refresh();
+    }), 190, 127);
+
+    this->rowSlider("Letter size", 103, c.textScale, 0.5f, 1.8f, 0.05f, "%", 100);
+    this->rowSlider("Outline", 82, c.outline, 0, 1, 0.05f, "%", 100);
+
+    this->rowLabel("Outline colour", 61);
+    constexpr Color kOutlines[] = {{70, 8, 44}, {0, 0, 0}, {255, 255, 255}, {255, 79, 176}, {96, 190, 255}};
+    for (int i = 0; i < 5; ++i) {
+        this->click(swatch(kOutlines[i], 13, kOutlines[i] == c.outlineColor, [this, color = kOutlines[i]] {
+            auto& config = store::config();
+            config.outlineColor = color;
+            if (config.outline <= 0) config.outline = 0.4f; // a colour with no outline shows nothing
+            this->refresh();
+        }), 122.f + i * 22.f, 61);
+    }
+    this->rowToggle("Shadow", 40, c.shadow);
+
+    auto note = label(fonts::isGameFont(c.font) ? "GD Pusab has its own outline."
+                                                : "Import .ttf or .otf files you trust.",
+                      4.5f, kPinkPale, false, kPageW - 16);
+    note->setOpacity(150);
+    this->add(note, kPageW / 2, 16);
+}
+
+void Menu::importFont() {
+    using namespace geode::utils;
+    file::FilePickOptions options;
+    options.filters = {{"Fonts", {"*.ttf", "*.otf"}}};
+    // The picker answers later, so keep the window alive until it does.
+    geode::async::spawn(file::pick(file::PickMode::OpenFile, options), [this, self = Ref(this)](auto result) {
+        if (result.isErr()) {
+            Notification::create("The file picker could not open", NotificationIcon::Error)->show();
+            return;
+        }
+        auto const picked = result.unwrap();
+        if (!picked) return; // cancelled
+        std::string error;
+        auto const id = fonts::importFile(std::filesystem::path(picked->native()), error);
+        if (id.empty()) {
+            Notification::create(error.c_str(), NotificationIcon::Error)->show();
+            return;
+        }
+        store::config().font = id;
+        store::save();
+        Notification::create("Font imported", NotificationIcon::Success)->show();
+        this->refresh();
+    });
 }
 
 void Menu::pageShape() {

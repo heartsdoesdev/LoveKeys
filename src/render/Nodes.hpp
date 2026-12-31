@@ -24,8 +24,20 @@ public:
     void redraw(Config const& config, Engine const& engine);
 
 private:
+    // One cached piece of key text: fill, optional outline and shadow.
+    struct Letter {
+        std::string key;               // what it was built from
+        cocos2d::CCNode* node = nullptr;
+        cocos2d::CCRGBAProtocol* fill = nullptr;
+        cocos2d::CCRGBAProtocol* outline = nullptr;
+        cocos2d::CCRGBAProtocol* shadow = nullptr;
+        float cap = 1.f;               // capital height in the node's own units
+        float width = 0.f;
+    };
+    void buildLetter(Letter& letter, Config const& config, std::string const& text);
+
     MeshNode* m_mesh = nullptr;
-    std::vector<cocos2d::CCLabelBMFont*> m_labels;
+    std::vector<Letter> m_letters;
     std::vector<TextItem> m_text;
 };
 

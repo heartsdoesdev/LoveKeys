@@ -1,5 +1,6 @@
 // LoveKeys: entry points into the menu, and keeping the overlay alive.
 
+#include "Fonts.hpp"
 #include "ui/Menu.hpp"
 #include "ui/Overlay.hpp"
 
@@ -44,6 +45,7 @@ void addEntryButton(CCNode* layer, char const* menuID, float size) {
 struct LoveKeysMenuLayer : Modify<LoveKeysMenuLayer, MenuLayer> {
     bool init() {
         if (!MenuLayer::init()) return false;
+        lk::fonts::invalidate(); // textures are rebuilt after the game reloads its graphics
         lk::overlay::ensure();
         addEntryButton(this, "bottom-menu", 40.f);
         return true;

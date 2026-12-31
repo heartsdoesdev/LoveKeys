@@ -53,6 +53,11 @@ void fields(Config& c, Visit&& visit) {
     visit("gloss", c.gloss);
     visit("glow", c.glow);
     visit("glow-strength", c.glowStrength);
+    visit("font", c.font);
+    visit("text-scale", c.textScale);
+    visit("outline", c.outline);
+    visit("outline-color", c.outlineColor);
+    visit("shadow", c.shadow);
     visit("rain", c.rain);
     visit("rain-color", c.rainColor);
     visit("rain-speed", c.rainSpeed);
@@ -70,6 +75,9 @@ void fields(Config& c, Visit&& visit) {
 struct Reader {
     matjson::Value const& v;
     void operator()(char const* k, bool& out) { out = flag(v, k, out); }
+    void operator()(char const* k, std::string& out) {
+        if (auto s = str(v, k); !s.empty()) out = s;
+    }
     void operator()(char const* k, float& out) { out = static_cast<float>(num(v, k, out)); }
     void operator()(char const* k, int& out) { out = integer(v, k, out); }
     void operator()(char const* k, Color& out) { out = color(v, k, out); }
@@ -78,6 +86,7 @@ struct Reader {
 struct Writer {
     matjson::Value& v;
     void operator()(char const* k, bool& in) { v[k] = in; }
+    void operator()(char const* k, std::string& in) { v[k] = in; }
     void operator()(char const* k, float& in) { v[k] = static_cast<double>(in); }
     void operator()(char const* k, int& in) { v[k] = in; }
     void operator()(char const* k, Color& in) { v[k] = pack(in); }

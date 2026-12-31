@@ -1,17 +1,35 @@
 {
-    "geode": "6.2.0",
-    "gd": { "win": "2.2091" },
-    "id": "hearts.lovekeys",
-    "name": "LoveKeys",
-    "version": "v1.0.0",
-    "developer": "Hearts",
-    "description": "A Love Studios keystroke visualizer with rainy trails, drag-anywhere layout and full customization.",
-    "tags": ["interface", "customization", "offline"],
-    "resources": {
-        "sprites": ["resources/sprites/*.png"],
-        "fonts": {
-            "lk-bold": { "path": "resources/fonts/Poppins-Bold.ttf", "size": 96 },
-            "lk-medium": { "path": "resources/fonts/Poppins-Medium.ttf", "size": 96 }
-        }
-    }
+  "geode": "6.2.0",
+  "gd": {
+    "win": "2.2091"
+  },
+  "id": "hearts.lovekeys",
+  "name": "LoveKeys",
+  "version": "v1.0.0",
+  "developer": "Hearts",
+  "description": "A Love Studios keystroke visualizer with rainy trails, drag-anywhere layout and full customization.",
+  "tags": [
+    "interface",
+    "customization",
+    "offline"
+  ],
+  "resources": {
+    "sprites": [
+      "resources/sprites/*.png"
+    ],
+    "fonts": {
+      "lk-bold": {
+        "path": "resources/fonts/Poppins-Bold.ttf",
+        "size": 96
+      },
+      "lk-medium": {
+        "path": "resources/fonts/Poppins-Medium.ttf",
+        "size": 96
+      }
+    },
+    "files": [
+      "resources/fonts/*.ttf",
+      "resources/fonts/*.txt"
+    ]
+  }
 }

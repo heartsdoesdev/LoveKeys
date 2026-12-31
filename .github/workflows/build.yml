@@ -10,6 +10,8 @@ jobs:
         run: |
           g++ -std=c++23 -Wall -fsanitize=address,undefined tests/core_tests.cpp -o core_tests
           ./core_tests
+          g++ -std=c++23 -fsanitize=address,undefined tests/font_tests.cpp src/core/FontRaster.cpp -o font_tests
+          ./font_tests
 
   build:
     name: Build for GD ${{ matrix.gd }}

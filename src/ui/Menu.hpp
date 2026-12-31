@@ -17,7 +17,7 @@ public:
     void update(float dt) override;
 
 private:
-    enum class Tab { General, Keys, Colours, Shape, Rainy, Particles, Position };
+    enum class Tab { General, Keys, Colours, Font, Shape, Rainy, Particles, Position };
 
     bool setup();
     void buildTabs();
@@ -27,6 +27,8 @@ private:
     void pageGeneral();
     void pageKeys();
     void pageColours();
+    void pageFont();
+    void importFont();
     void pageShape();
     void pageRainy();
     void pageParticles();
@@ -49,6 +51,7 @@ private:
     bool m_dirty = false;
     int m_colorTarget = 0;
     int m_selectedKey = 0;
+    int m_fontPage = 0;
     float m_hue = 0, m_sat = 0, m_val = 1;
 
     cocos2d::CCNode* m_root = nullptr;

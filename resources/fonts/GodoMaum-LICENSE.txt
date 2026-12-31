@@ -1,0 +1,15 @@
+GodoMaum (고도 마음체)
+Copyright (c) 2017 NHNgodo. All rights reserved. (NHN Commerce)
+
+Licence terms published by the maker (translated summary):
+- The intellectual property rights of NHN Commerce fonts belong to NHN Commerce.
+- The fonts are free for all users, individual and corporate, including commercial use
+  in all media, without a separate permission procedure.
+- They may be modified and redistributed freely.
+- They may be redistributed or sold bundled with other software, provided the copyright
+  notice and licence terms are included. Selling the font file itself is prohibited.
+- Images of printed matter, games and advertisements that use these fonts may be used to
+  promote NHN Commerce and the fonts; using the fonts counts as agreement to that.
+
+Source: https://noonnu.cc/en/font_page/2
+The file shipped here is the unmodified font, unpacked from its WOFF web container.
