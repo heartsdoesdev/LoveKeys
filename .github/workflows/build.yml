@@ -1,0 +1,41 @@
+name: Build LoveKeys
+on: [push, workflow_dispatch]
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests
+        run: |
+          g++ -std=c++23 -Wall -fsanitize=address,undefined tests/core_tests.cpp -o core_tests
+          ./core_tests
+
+  build:
+    name: Build for GD ${{ matrix.gd }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gd: "2.2081"
+            geode: "5.11.2"
+          - gd: "2.2091"
+            geode: "6.2.0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point mod.json at GD ${{ matrix.gd }}
+        shell: bash
+        run: |
+          sed -i -e 's/"geode": "[^"]*"/"geode": "${{ matrix.geode }}"/' \
+                 -e 's/"gd": {[^}]*}/"gd": { "win": "${{ matrix.gd }}" }/' mod.json
+          cat mod.json
+      - uses: geode-sdk/build-geode-mod@main
+        id: build
+        with:
+          target: Win64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoveKeys-GD-${{ matrix.gd }}
+          path: ${{ steps.build.outputs.build-output }}
+          if-no-files-found: error
