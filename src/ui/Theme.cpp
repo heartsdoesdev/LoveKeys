@@ -119,7 +119,7 @@ CCMenuItemSpriteExtra* closeButton(std::function<void()> onClick) {
     auto mesh = MeshNode::create();
     paintButton(mesh->mesh, 22, 22, true);
     face->addChild(mesh);
-    auto x = label("×", 11.f);
+    auto x = label("X", 8.f);
     x->setPosition({11, 11});
     face->addChild(x);
     return clickable(face, std::move(onClick));

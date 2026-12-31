@@ -16,7 +16,9 @@ namespace {
 
 struct Held {
     double stamp = 0;      // event time of the press
-    uint64_t native = 0;   // Windows virtual key, 0 if unknown
+    uint64_t native = 0;   // Windows virtual key as Geode reports it (US position)
+    uint64_t scan = 0;     // Windows scan code, identifies the physical key
+    bool confirmed = false; // Windows has agreed at least once that it is down
     int missedFrames = 0;
 };
 
@@ -24,9 +26,22 @@ std::unordered_map<int, Held> s_held;
 std::function<void(int)> s_capture;
 int s_swallowRelease = 0;
 
-void down(int code, double stamp, uint64_t native) {
+#ifdef GEODE_IS_WINDOWS
+bool isDown(uint64_t vk) {
+    return vk > 0 && vk < 256 && (GetAsyncKeyState(int(vk)) & 0x8000);
+}
+
+// Geode reports letter keys by their US position, while Windows tracks key state
+// by the active layout (AZERTY, QWERTZ...), so both have to be checked.
+bool physicallyDown(Held const& held) {
+    if (isDown(held.native)) return true;
+    return isDown(MapVirtualKeyW(UINT(held.scan), MAPVK_VSC_TO_VK_EX));
+}
+#endif
+
+void down(int code, double stamp, uint64_t native, uint64_t scan) {
     if (s_held.contains(code)) return;
-    s_held[code] = {stamp, native, 0};
+    s_held[code] = {stamp, native, scan};
     if (store::config().enabled) engine().press(store::config(), code);
 }
 
@@ -55,14 +70,13 @@ void tick(double dt) {
     // Only ever releases keys; it never invents a press.
     for (auto it = s_held.begin(); it != s_held.end();) {
         auto& held = it->second;
-        if (held.native > 0 && held.native < 256 && !(GetAsyncKeyState(int(held.native)) & 0x8000)) {
-            if (++held.missedFrames > 2) {
-                engine().release(it->first);
-                it = s_held.erase(it);
-                continue;
-            }
-        } else {
+        if (physicallyDown(held)) {
+            held.confirmed = true;
             held.missedFrames = 0;
+        } else if (held.confirmed && ++held.missedFrames > 2) {
+            engine().release(it->first);
+            it = s_held.erase(it);
+            continue;
         }
         ++it;
     }
@@ -89,7 +103,7 @@ $execute {
         }
 
         if (release) up(code, data.timestamp);
-        else if (data.action == KeyboardInputData::Action::Press) down(code, data.timestamp, data.native.code);
+        else if (data.action == KeyboardInputData::Action::Press) down(code, data.timestamp, data.native.code, data.native.extra);
         return ListenerResult::Propagate;
     }, -10000).leak();
 
@@ -99,7 +113,7 @@ $execute {
         else if (data.button == MouseInputData::Button::Right) code = kMouseRight;
         else code = static_cast<int>(MouseInputData::buttonToKeyCode(data.button));
         if (code > 0) {
-            if (data.action == MouseInputData::Action::Press) down(code, data.timestamp, 0);
+            if (data.action == MouseInputData::Action::Press) down(code, data.timestamp, 0, 0);
             else up(code, data.timestamp);
         }
         return ListenerResult::Propagate;
